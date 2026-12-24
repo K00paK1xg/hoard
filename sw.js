@@ -1,6 +1,6 @@
 // Keeps Hoard working with no signal.
 // The saved copy opens instantly; a fresh copy is fetched in the background and used next time the app opens.
-const CACHE = 'hoard-v3';
+const CACHE = 'hoard-v4';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
