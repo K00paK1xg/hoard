@@ -173,6 +173,9 @@ main{max-width:520px;margin:0 auto;padding:12px 18px calc(110px + env(safe-area-
 .rb0{background:#b51c18}.rb1{background:#f2ac22;color:var(--ink)}.rb2{background:#0b6a5e}.rb3{background:#2f3fbd}
 .ribbon.none{background:rgba(23,28,85,.7);color:var(--soft)}
 
+.mood.turn{animation:turn 1.4s ease-out}
+@keyframes turn{from{opacity:0;letter-spacing:.14em}to{opacity:1;letter-spacing:0}}
+
 /* the list */
 .search{width:100%;min-height:50px;border-radius:var(--cut);border:2px solid var(--line);background:#10143f;padding:8px 14px;font-size:17px}
 textarea.search{min-height:170px}
@@ -255,7 +258,7 @@ nav button[aria-current=page]{color:var(--gold)} nav button[aria-current=page] s
 
 <script>
 'use strict';
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 
 /* ---------- The rules. Change the numbers here. ---------- */
 const MAX_PTS = 100;   // the list has one character for each value from 1 to this
@@ -286,7 +289,7 @@ const inCon = t => { const d = new Date(t), c = con(d.getFullYear()); return d >
 
 /* ---------- Saved game ---------- */
 const KEY = 'hoard-save';
-const blank = () => ({ v: 1, id: uid(), name: '', cur: null, past: [], list: null, players: [] });
+const blank = () => ({ v: 1, id: uid(), name: '', cur: null, past: [], list: null, players: [], seen: 0 });
 const str = (x, n) => typeof x === 'string' ? x.slice(0, n) : '';
 const int = x => Number.isFinite(x) ? Math.round(x) : 0;
 // Every save, loaded or restored, is rebuilt here so damaged or odd data can't break the app.
@@ -296,7 +299,7 @@ function cleanChar(c){ return { key: keyOf(c.name), name: str(c.name, 80), from:
 function cleanSave(s){
   const b = blank(); if (!s || typeof s !== 'object') return b;
   const arr = x => Array.isArray(x) ? x.filter(Boolean) : [];
-  return { v: 1, id: slug(s.id) || b.id, name: str(s.name, 30), cur: cleanRound(s.cur), past: arr(s.past).map(cleanRound).filter(Boolean),
+  return { v: 1, id: slug(s.id) || b.id, name: str(s.name, 30), seen: Math.max(0, int(s.seen)), cur: cleanRound(s.cur), past: arr(s.past).map(cleanRound).filter(Boolean),
     list: Array.isArray(s.list) ? arr(s.list).filter(c => c.name).map(cleanChar) : null,
     players: arr(s.players).map(p => ({ id: slug(p.id), name: str(p.name, 30), pts: Math.max(0, int(p.pts)), finds: Math.max(0, int(p.finds)), at: int(p.at) })) };
 }
@@ -455,15 +458,17 @@ function drawHide(){
   for (let r = rows - 1; r >= 0; r--) for (let i = -1; i < n; i++) drawScale(c, (i + (r % 2) / 2) * w, H - h - 5 - (rows - 1 - r) * 15 - (r === rows - 1 ? rnd() * 5 : 0), w * 1.06, h, 0, HIDE[(rows - 1 - r + (Math.abs((i + 40) % 6 - 3))) % HIDE.length], .9);
 }
 
-// The dragon's mood follows your points: [points, title, how far the eye opens, iris]
+// The dragon wakes with your points: [points, title, how far the eye is open by then, iris]. Between stages it opens gradually.
 const MOODS = [
-  [0, 'The dragon sleeps', .05, ['#ffe27a', '#f08a1c', '#7a2208']],
-  [1, 'The dragon stirs', .3, ['#ffe27a', '#f08a1c', '#7a2208']],
-  [100, 'The dragon is watching', .55, ['#fff0a0', '#ffae1e', '#8a2c08']],
-  [500, 'The dragon is hungry', .74, ['#ffd86a', '#ff6a1c', '#8a0f0c']],
-  [1000, 'The dragon is awake', .9, ['#ffc46a', '#f0301e', '#5c0614']],
+  [0, 'The dragon sleeps', 0, ['#ffe27a', '#f08a1c', '#7a2208']],
+  [1, 'The dragon stirs', .12, ['#ffe27a', '#f08a1c', '#7a2208']],
+  [100, 'The dragon is watching', .32, ['#fff0a0', '#ffae1e', '#8a2c08']],
+  [500, 'The dragon is hungry', .6, ['#ffd86a', '#ff6a1c', '#8a0f0c']],
+  [1000, 'The dragon is awake', .82, ['#ffc46a', '#f0301e', '#5c0614']],
   [2500, 'The ancient one rises', 1, ['#e8fff6', '#35dcc0', '#0b3f86']]
 ];
+const openFor = p => { if (p < 1) return 0; const i = MOODS.findLastIndex ? MOODS.findLastIndex(m => p >= m[0]) : MOODS.filter(m => p >= m[0]).length - 1, a = MOODS[i], b = MOODS[i + 1]; return b ? a[2] + (b[2] - a[2]) * (p - a[0]) / (b[0] - a[0]) : 1; };
+const moodTitle = (p, started) => p < 1 && started ? 'The dragon dreams of gold' : mood(p)[1];
 const mood = p => MOODS.filter(m => p >= m[0]).pop();
 const Eye = {
   setup(cv, W, H, m, icon){
@@ -484,38 +489,86 @@ const Eye = {
       b.strokeStyle = 'rgba(40,10,20,.45)'; b.lineWidth = 1; for (let j = 1; j < 5; j++) { b.beginPath(); b.moveTo(-w * (1 - j * .1), -L * .12 * j); b.quadraticCurveTo(0, -L * .12 * j + 5, w * .8, -L * .12 * j); b.stroke(); }
       b.restore(); }
     ring(1, true); ring(0, true);   // brow scales cover the horn roots
-    b.globalCompositeOperation = 'overlay'; let g = b.createRadialGradient(cx, cy, ry * .5, cx, cy, rx * 1.9); g.addColorStop(0, m[3][1] + 'cc'); g.addColorStop(1, m[3][1] + '00'); b.globalAlpha = .25 + m[2] * .6; b.fillStyle = g; b.fillRect(0, 0, W, H); b.globalAlpha = 1;
+    b.globalCompositeOperation = 'overlay'; let g = b.createRadialGradient(cx, cy, ry * .5, cx, cy, rx * 1.9); g.addColorStop(0, m[3][1] + 'cc'); g.addColorStop(1, m[3][1] + '00'); b.globalAlpha = .12 + m[2] * .5; b.fillStyle = g; b.fillRect(0, 0, W, H); b.globalAlpha = 1;
     b.globalCompositeOperation = 'source-over'; g = b.createRadialGradient(cx, cy, rx * .95, cx, cy, Math.max(W * .72, 250)); g.addColorStop(0, 'rgba(5,6,26,0)'); g.addColorStop(1, 'rgba(5,6,26,.88)'); b.fillStyle = g; b.fillRect(0, 0, W, H);
     if (!icon) { b.globalCompositeOperation = 'destination-out'; g = b.createLinearGradient(0, H * .66, 0, H); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, '#000'); b.fillStyle = g; b.fillRect(0, H * .66, W, H); }
+    // eyelid skin: small scales, drawn once
+    const ld = this.lid = document.createElement('canvas'), l = fit(ld, W, H), sz = rx * .13;
+    for (let y = cy + ry * 1.5, k = 0; y > cy - ry * 1.9; y -= sz * .62, k++) for (let x = cx - rx * 1.1 + (k % 2) * sz * .5; x < cx + rx * 1.15; x += sz) drawScale(l, x, y, sz * 1.06, sz * 1.25, 0, mix(k % 7 === 3 ? '#7a2450' : '#2a3cb4', '#10154e', rnd() * .55), .55);
     // a flat picture of the iris, moved around by frame()
     const ir = this.iris = document.createElement('canvas'), R = this.R = ry * 1.12, i = fit(ir, R * 2, R * 2); i.translate(R, R); g = i.createRadialGradient(0, 0, R * .08, 0, 0, R); g.addColorStop(0, m[3][0]); g.addColorStop(.45, m[3][1]); g.addColorStop(.9, m[3][2]); g.addColorStop(1, '#12030a'); i.fillStyle = g; i.beginPath(); i.arc(0, 0, R, 0, 7); i.fill();
     for (let j = 0; j < 230; j++) { const t = rnd() * 6.283, r0 = R * (.12 + rnd() * .3), r1 = R * (.5 + rnd() * .46), bend = (rnd() - .5) * .16; i.strokeStyle = (rnd() < .55 ? m[3][0] : m[3][2]) + (rnd() < .5 ? '66' : '99'); i.lineWidth = .5 + rnd() * 1.5; i.beginPath(); i.moveTo(Math.cos(t) * r0, Math.sin(t) * r0); i.quadraticCurveTo(Math.cos(t + bend) * (r0 + r1) / 2, Math.sin(t + bend) * (r0 + r1) / 2, Math.cos(t) * r1, Math.sin(t) * r1); i.stroke(); }
     this.sparks = Array.from({ length: 26 }, () => ({ x: Math.random() * W, y: Math.random() * H, v: 9 + Math.random() * 22, s: .7 + Math.random() * 1.6, p: Math.random() * 7 }));
     this.lx = this.ly = this.tx = this.ty = 0; this.nextLook = 0; this.blink = -1; this.nextBlink = 2500 + Math.random() * 3000; this.t0 = performance.now();
   },
-  lids(c, o){ const { cx, cy, rx, ry } = this; c.beginPath(); c.moveTo(cx - rx, cy + ry * .22); c.bezierCurveTo(cx - rx * .55, cy + ry * (.2 - 1.5 * o), cx + rx * .35, cy + ry * (.2 - 1.75 * o), cx + rx, cy - ry * .2); c.bezierCurveTo(cx + rx * .5, cy + ry * (.2 + 1.05 * o), cx - rx * .4, cy + ry * (.22 + 1.1 * o), cx - rx, cy + ry * .22); c.closePath(); },
-  frame(open, look, t, slit = 1){
-    const { c, W, H, cx, cy, rx, ry, R, m } = this; c.clearRect(0, 0, W, H); c.drawImage(this.bg, 0, 0, W, H);
-    this.lids(c, 1.06); let g = c.createLinearGradient(0, cy - ry, 0, cy + ry); g.addColorStop(0, '#0d1145'); g.addColorStop(.45, '#26349c'); g.addColorStop(.6, '#1b2478'); g.addColorStop(1, '#080a2c'); c.fillStyle = g; c.fill();
-    for (let j = 1; j < 6; j++) { this.lids(c, open + (1.06 - open) * j / 6); c.strokeStyle = j % 2 ? 'rgba(3,4,22,.7)' : 'rgba(120,140,255,.3)'; c.lineWidth = 1.6; c.stroke(); }
-    c.save(); this.lids(c, open); c.fillStyle = '#1a0509'; c.fill(); c.clip();
-    const ix = cx + look[0], iy = cy + look[1]; c.drawImage(this.iris, ix - R, iy - R, R * 2, R * 2);
-    const pw = R * .15 * slit, ph = R * .86; c.shadowColor = m[3][0]; c.shadowBlur = 12; c.fillStyle = '#040208'; c.beginPath(); c.moveTo(ix, iy - ph); c.quadraticCurveTo(ix + pw * 2, iy, ix, iy + ph); c.quadraticCurveTo(ix - pw * 2, iy, ix, iy - ph); c.fill(); c.shadowColor = 'transparent';
-    g = c.createLinearGradient(0, cy - ry * 1.1 * open, 0, cy + ry * .3); g.addColorStop(0, 'rgba(5,0,12,.9)'); g.addColorStop(1, 'rgba(5,0,12,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-    c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.ellipse(ix - R * .36, iy - R * .3, R * .13, R * .085, -.6, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.28)'; c.beginPath(); c.ellipse(ix + R * .34, iy + R * .36, R * .16, R * .06, -.7, 0, 7); c.fill(); c.restore();
-    this.lids(c, open); c.lineJoin = 'round'; c.strokeStyle = '#03030f'; c.lineWidth = 7; c.stroke(); c.strokeStyle = m[3][1]; c.globalAlpha = .75; c.lineWidth = 1.4; c.stroke(); c.globalAlpha = 1;
-    if (t !== null) { c.globalCompositeOperation = 'lighter'; for (const s of this.sparks) { const y = H - ((H - s.y) + t / 1000 * s.v) % H, a = Math.min(1, y / H * 1.6) * Math.min(1, (H - y) / 50) * (.5 + .5 * Math.sin(t / 260 + s.p)); c.fillStyle = `rgba(255,${120 + s.s * 40 | 0},40,${a})`; c.beginPath(); c.arc(s.x + Math.sin(t / 900 + s.p) * 9, y, s.s, 0, 7); c.fill(); } c.globalCompositeOperation = 'source-over'; }
+  edge(o){   // the two lid edges as curves; at 0 they meet in one seam
+    const { cx, cy, rx, ry } = this, sag = Math.max(0, 1 - o) * .3, L = [cx - rx, cy + ry * .22], E = [cx + rx, cy - ry * .2], at = (x, k) => [cx + rx * x, cy + ry * (k + sag)];
+    return { up: [L, at(-.5, .2 - 1.5 * o), at(.4, .2 - 1.75 * o), E], lo: [L, at(-.5, .2 + 1.1 * o), at(.4, .2 + 1.05 * o), E] };
+  },
+  lids(c, o){ const { up, lo } = this.edge(o); c.beginPath(); c.moveTo(...up[0]); c.bezierCurveTo(...up[1], ...up[2], ...up[3]); c.bezierCurveTo(...lo[2], ...lo[1], ...lo[0]); c.closePath(); },
+  crease(c, p, bx, amp){ c.beginPath(); for (let i = 0; i <= 30; i++) { const t = i / 30, u = 1 - t, q = k => u * u * u * p[0][k] + 3 * u * u * t * p[1][k] + 3 * u * t * t * p[2][k] + t * t * t * p[3][k], x = q(0), y = q(1) - amp * Math.exp(-Math.pow((x - bx) / (this.R * .62), 2)) * Math.sin(Math.PI * t); i ? c.lineTo(x, y) : c.moveTo(x, y); } },
+  // open: 0 shut to 1 wide. x: { slit: pupil width, flare: light pouring out 0-1, shake: px, breath: -1 to 1, awake: 0-1 }
+  frame(open, look, t, x = {}){
+    const { c, W, H, cx, cy, rx, ry, R, m } = this, { slit = 1, flare = 0, shake = 0, breath = 0, awake = 1 } = x, shut = open < .012; let g;
+    c.clearRect(0, 0, W, H); c.save(); c.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
+    const z = 1.012 + breath * .012; c.translate(cx, cy); c.scale(z, z); c.translate(-cx, -cy); c.drawImage(this.bg, 0, 0, W, H);
+    // the lid, with the eyeball rolling underneath it
+    const bx = cx + look[0] * 2.1, by = cy + ry * .12 + look[1] * 1.6, lift = open * ry * .5;
+    c.save(); this.lids(c, 1.06); c.fillStyle = '#10154e'; c.fill(); c.clip(); c.drawImage(this.lid, 0, -lift, W, H);
+    g = c.createLinearGradient(0, cy - ry * 1.1, 0, cy + ry); g.addColorStop(0, 'rgba(4,5,28,.88)'); g.addColorStop(.42, 'rgba(4,5,28,.08)'); g.addColorStop(.66, 'rgba(4,5,28,.18)'); g.addColorStop(1, 'rgba(4,5,28,.9)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    g = c.createRadialGradient(bx - R * .16, by - R * .34, R * .04, bx, by, R * .98); g.addColorStop(0, 'rgba(176,192,255,.62)'); g.addColorStop(.45, 'rgba(120,140,255,.2)'); g.addColorStop(.76, 'rgba(2,3,20,.42)'); g.addColorStop(1, 'rgba(2,3,20,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    for (let j = 1; j < 5; j++) { const e = this.edge(open + (1.06 - open) * j / 5); for (const [p, a] of [[e.up, ry * .2 * (1 - j / 6)], [e.lo, -ry * .1 * (1 - j / 6)]]) { this.crease(c, p, bx, a); c.strokeStyle = 'rgba(2,3,20,.6)'; c.lineWidth = 2; c.stroke(); c.save(); c.translate(0, 1.6); c.strokeStyle = 'rgba(150,168,255,.16)'; c.lineWidth = 1; c.stroke(); c.restore(); } }
+    c.restore();
+    if (shut) {
+      const e = this.edge(0); this.crease(c, e.up, bx, ry * .05); c.lineCap = 'round'; c.strokeStyle = '#02020c'; c.lineWidth = 7; c.stroke(); c.save(); c.translate(0, 4); c.strokeStyle = 'rgba(150,168,255,.3)'; c.lineWidth = 1.2; c.stroke(); c.restore();
+    } else {
+      c.save(); this.lids(c, open); c.fillStyle = '#1a0509'; c.fill(); c.clip();
+      const ix = cx + look[0], iy = cy + look[1] + ry * .26 * Math.max(0, 1 - open * 1.5); c.drawImage(this.iris, ix - R, iy - R, R * 2, R * 2);
+      const pw = R * .15 * slit, ph = R * .86; c.shadowColor = m[3][0]; c.shadowBlur = 12; c.fillStyle = '#040208'; c.beginPath(); c.moveTo(ix, iy - ph); c.quadraticCurveTo(ix + pw * 2, iy, ix, iy + ph); c.quadraticCurveTo(ix - pw * 2, iy, ix, iy - ph); c.fill(); c.shadowColor = 'transparent';
+      const top = cy + ry * (.2 - 1.2 * open); g = c.createLinearGradient(0, top, 0, top + ry * (.25 + open)); g.addColorStop(0, `rgba(5,0,12,${.85 - flare * .5})`); g.addColorStop(1, 'rgba(5,0,12,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+      c.fillStyle = 'rgba(255,255,255,.88)'; c.beginPath(); c.ellipse(ix - R * .36, iy - R * .3, R * .13, R * .085, -.6, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,.28)'; c.beginPath(); c.ellipse(ix + R * .34, iy + R * .36, R * .16, R * .06, -.7, 0, 7); c.fill(); c.restore();
+      this.lids(c, open); c.lineJoin = 'round'; c.strokeStyle = '#03030f'; c.lineWidth = 7; c.stroke(); c.strokeStyle = m[3][1]; c.globalAlpha = Math.min(1, .75 + flare); c.lineWidth = 1.4 + flare * 1.6; c.stroke(); c.globalAlpha = 1;
+    }
+    // light spilling onto the scales
+    c.globalCompositeOperation = 'lighter'; const glow = shut ? 0 : .05 + open * .05 + flare * .55;
+    if (glow) { c.save(); c.translate(cx, cy + ry * .15); c.scale(1, .3 + open * .5 + flare * .22); g = c.createRadialGradient(0, 0, rx * .1, 0, 0, rx * (1.5 + flare * .7)); const hex = k => Math.round(Math.min(1, glow * k) * 255).toString(16).padStart(2, '0'); g.addColorStop(0, m[3][1] + hex(.8)); g.addColorStop(.5, m[3][1] + hex(.34)); g.addColorStop(1, m[3][1] + '00'); c.fillStyle = g; c.fillRect(-W, -H * 4, W * 2, H * 8); c.restore(); }
+    c.restore(); c.globalCompositeOperation = 'lighter';
+    if (t !== null) for (const s of this.sparks) { const v = s.v * (1 + flare * .4), y = H - ((H - s.y) + t / 1000 * s.v) % H, a = Math.min(1, y / H * 1.6) * Math.min(1, (H - y) / 50) * (.5 + .5 * Math.sin(t / 260 + s.p)) * (.12 + awake * .88); c.fillStyle = `rgba(255,${120 + s.s * 40 | 0},40,${a})`; c.beginPath(); c.arc(s.x + Math.sin(t / 900 + s.p) * 9, y, s.s * (1 + flare * .8), 0, 7); c.fill(); }
+    c.globalCompositeOperation = 'source-over';
+  },
+  // One moment of the scene. Strain against the lid, crack, sink back, then open and settle.
+  pose(t){
+    const { from, to, wait } = this, d = t - wait, k = x => { x = Math.min(1, Math.max(0, x)); return x * x * (3 - 2 * x); }, bump = (a, b) => d > a && d < b ? Math.sin(Math.PI * (d - a) / (b - a)) : 0;
+    if (to === from || d >= this.len) return { o: to, calm: true };
+    if (d <= 0) return { o: from };
+    if (to < from) return { o: from + (to - from) * k(d / this.len) };
+    const hard = from ? 1 : 1.5, A = 1100, B = 2300, C = 2900, D = 4700, mid = from + (to - from) * .45;   // hard: the very first opening fights the most
+    const o = d < A ? from * (1 - .35 * k(d / A)) : d < B ? from * .65 + (mid - from * .65) * k((d - A) / (B - A)) : d < C ? mid - (mid - from) * .45 * k((d - B) / (C - B)) : d < D ? (lo => lo + (Math.min(1.04, to * 1.1) - lo) * k((d - C) / (D - C)))(mid - (mid - from) * .45) : Math.min(1.04, to * 1.1) + (to - Math.min(1.04, to * 1.1)) * k((d - D) / 900);
+    return { o: Math.max(0, o), shake: (bump(150, B) * 2.6 + bump(C, D) * 1.6) * hard, flare: bump(A, B + 300) * .45 + bump(C, D + 900), slit: 1 + 1.7 * k((d - A) / 400) * (1 - k((d - D + 500) / 1000)), dart: d < B };
   },
   run(id){
     if (id !== this.id || !this.cv.isConnected) return; requestAnimationFrame(() => this.run(id)); if (document.hidden || dlg.open) return;
-    const t = performance.now() - this.t0, lim = this.rx * .2; if (t - (this.last || 0) < 30 && t > (this.last || 0)) return; this.last = t;
-    if (t > this.nextLook) { this.tx = (Math.random() * 2 - 1) * lim; this.ty = (Math.random() * 2 - 1) * lim * .3; this.nextLook = t + 1400 + Math.random() * 2600; }
-    this.lx += (this.tx - this.lx) * .14; this.ly += (this.ty - this.ly) * .14;
-    let o = this.m[2] * (1 - Math.pow(1 - Math.min(1, t / 1100), 3)) * (1 + Math.sin(t / 1300) * .025);
-    if (t > this.nextBlink) { const b = (t - this.nextBlink) / 300; o *= b < 1 ? Math.abs(Math.cos(Math.PI * b)) : 1; if (b >= 1) this.nextBlink = t + 2600 + Math.random() * 5000; }
-    this.frame(Math.max(.02, o), [this.lx, this.ly], t, 1 + Math.sin(t / 1700) * .16);
+    const t = performance.now() - this.t0; if (t - (this.last || 0) < 30 && t > (this.last || 0)) return; this.last = t;
+    const p = this.pose(t), asleep = p.o < .012, lim = this.rx * .2;
+    if (t > this.nextLook) {
+      this.tx = (Math.random() * 2 - 1) * lim; this.ty = (Math.random() * 2 - 1) * lim * .3;
+      if (p.dart) this.nextLook = t + 130 + Math.random() * 160;
+      else if (asleep) { this.darts = this.darts > 0 ? this.darts - 1 : 2 + Math.random() * 4 | 0; this.nextLook = t + (this.darts ? 170 + Math.random() * 300 : (this.started ? 900 : 1900) + Math.random() * 1800); }   // dreaming: quick flicks, then stillness
+      else this.nextLook = t + 1400 + Math.random() * 2600;
+    }
+    const sp = asleep ? .2 : .14; this.lx += (this.tx - this.lx) * sp; this.ly += (this.ty - this.ly) * sp;
+    let o = p.o; if (p.calm) {
+      if (!this.settled) { this.settled = true; if (S.seen !== this.points) { S.seen = this.points; save(); } }
+      if (!asleep) { o *= 1 + Math.sin(t / 1300) * .025; this.nextBlink = this.nextBlink || t + 2500; if (t > this.nextBlink) { const b = (t - this.nextBlink) / 300; o *= b < 1 ? Math.abs(Math.cos(Math.PI * b)) : 1; if (b >= 1) this.nextBlink = t + 2600 + Math.random() * 5000; } }
+    }
+    if (!this.told && t - this.wait > (this.to > this.from ? 3300 : 0)) { this.told = true; const h = $('.mood'); if (h && h.textContent !== this.title) { h.classList.add('turn'); h.textContent = this.title; } }
+    this.frame(o, [this.lx, this.ly], t, { slit: (p.slit || 1) + Math.sin(t / 1700) * .16, flare: p.flare, shake: p.shake, breath: Math.sin(t / (asleep ? 1500 : 1100)), awake: Math.min(1, o * 1.6 + (p.flare || 0)) });
   },
-  show(p){ const cv = $('#eye'); if (!cv) return; const r = cv.getBoundingClientRect(); this.setup(cv, r.width, r.height, mood(p)); this.id = (this.id || 0) + 1; this.last = 0; if (CALM) this.frame(this.m[2], [0, 0], null); else this.run(this.id); },
+  show(p, started){
+    const cv = $('#eye'); if (!cv) return; const b = cv.getBoundingClientRect(); this.setup(cv, b.width, b.height, mood(p)); this.id = (this.id || 0) + 1; this.last = 0;
+    Object.assign(this, { points: p, started, from: openFor(S.seen), to: openFor(p), wait: this.hold || 350, title: moodTitle(p, started), told: false, settled: false, darts: 0, nextBlink: 0 }); this.hold = 0; this.len = this.to > this.from ? 5600 : 1800;
+    if (CALM) { S.seen = p; save(); this.frame(this.to, [0, 0], null); } else { $('.mood').textContent = this.to > this.from ? moodTitle(S.seen, started) : this.title; this.run(this.id); }
+  },
   lookAt(x, y){ if (!this.cv || !this.cv.isConnected || CALM) return; const r = this.cv.getBoundingClientRect(), dx = x - r.left - this.cx, dy = y - r.top - this.cy, d = Math.hypot(dx, dy) || 1, k = Math.min(1, d / 130) * this.rx * .22; this.tx = dx / d * k; this.ty = dy / d * k * .4; this.nextLook = performance.now() - this.t0 + 1800; }
 };
 addEventListener('pointermove', e => Eye.lookAt(e.clientX, e.clientY), { passive: true });
@@ -558,7 +611,7 @@ function draw(){
   app.innerHTML = { badge: vBadge, hunt: vHunt, album: vAlbum, cash: vCash }[tab]();
   $('#hide').hidden = tab === 'badge';
   if (tab === 'hunt') drawList();
-  if (tab === 'badge') Eye.show(roundPts(S.cur));
+  if (tab === 'badge') Eye.show(roundPts(S.cur), !!S.cur);
   hydrate(app);
 }
 function when(){
@@ -573,15 +626,14 @@ function when(){
 }
 function vBadge(){
   const r = S.cur, p = roundPts(r), into = p % RULES.pointsPerStep, rb = earned(r);
-  const next = MOODS.find(x => x[0] > p);
-  return `<div class="lair"><canvas id="eye" aria-hidden="true"></canvas><h1 class="mood">${mood(p)[1]}</h1></div><div class="badgewrap">
+  return `<div class="lair"><canvas id="eye" aria-hidden="true"></canvas><h1 class="mood">${moodTitle(p, !!r)}</h1></div><div class="badgewrap">
   <section class="badge"><div class="body">
     <div class="who">${esc(S.name) || 'Your name here'}</div>
     <div class="pts dela num metal">${fmt(p)}</div><div>${p === 1 ? 'point' : 'points'} from ${plural(r ? r.finds.length : 0, 'find')}</div>
     <div class="cash num"><span>$${fmt(money(p))} to spend</span><span class="small">${RULES.pointsPerStep - into} to next $${RULES.dollarsPerStep}</span></div>
     <div class="bar" aria-hidden="true"><i style="width:${into / RULES.pointsPerStep * 100}%"></i></div></div></section>
   ${rb.length ? rb.map((x, i) => `<div class="ribbon rb${i % 4}"><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join('') : '<div class="ribbon none"><span>Your badge ribbons will hang here</span></div>'}</div>
-  <p class="muted" style="text-align:center">${when()}${r && isOpen(r) && next ? `<br>Its eye opens wider at ${fmt(next[0])} ${next[0] === 1 ? 'point' : 'points'}.` : ''}</p>
+  <p class="muted" style="text-align:center">${when()}${r && isOpen(r) && p < 2500 ? `<br>${p ? 'Every point opens its eye a little more.' : 'Your first find will crack its eye open.'}` : ''}</p>
   ${!r ? '<button class="btn" data-a="start">I\'ve got my badge</button>' : isOpen(r) ? '<button class="btn" data-a="tab" data-v="hunt">Find someone</button>' : '<button class="btn" data-a="tab" data-v="cash">See my payout</button>'}
   <div class="row" style="justify-content:space-around"><button class="link" data-a="rules">How it works</button><button class="link" data-a="ribbons">All ribbons</button><button class="link" data-a="settings">Settings</button></div>
   ${canSave ? '' : '<p class="notice">This is a preview, so nothing is saved after you close it.</p>'}`;
@@ -686,7 +738,7 @@ const A = {
     try { if (d.blob) { const id = uid(); await putPhoto(id, d.blob); if (d.old) delPhoto(d.old.photo); d.photo = id; } }
     catch (e) { d.busy = false; return toast("The photo didn't save. Your phone may be out of space."); }
     if (d.old) Object.assign(d.old, { action: d.action, niche: d.niche, version: d.niche ? d.version : '', photo: d.photo });
-    else if (!got(d.key)) { S.cur.finds.push(cleanFind({ ...d, id: uid(), at: Date.now() })); breathe('+' + findPts(d)); }
+    else if (!got(d.key)) { S.cur.finds.push(cleanFind({ ...d, id: uid(), at: Date.now() })); tab = 'badge'; if (!CALM) Eye.hold = 1500; scrollTo(0, 0); breathe('+' + findPts(d)); }
     const rb = earned(S.cur).find(x => !before.includes(x[0])), m1 = money(roundPts(S.cur));
     done(rb ? 'New ribbon: ' + rb[0] : m1 > m0 ? `That's $${m1} in the hoard` : d.old ? 'Saved' : `+${findPts(d)} points`);
   },
@@ -739,7 +791,7 @@ document.addEventListener('change', async e => {
   if (t.id === 'rs' && t.files[0]) { try { const j = JSON.parse(await t.files[0].text()); if (j.hoard !== 1) throw 0; restoring = j; ask('Restore this backup?', 'It replaces the scores and list on this phone now.', 'dorestore', 'Replace and restore', 1); } catch (x) { toast("That isn't a Hoard backup"); } }
 });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !dlg.open && tab !== 'hunt') draw(); });
-let wide = innerWidth; addEventListener('resize', () => { if (innerWidth !== wide) { wide = innerWidth; drawHide(); if (tab === 'badge') Eye.show(roundPts(S.cur)); } });
+let wide = innerWidth; addEventListener('resize', () => { if (innerWidth !== wide) { wide = innerWidth; drawHide(); if (tab === 'badge') Eye.show(roundPts(S.cur), !!S.cur); } });
 drawHide(); draw(); if (document.fonts) document.fonts.load('20px Grenze').catch(() => {});
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
