@@ -180,10 +180,10 @@ main{max-width:520px;margin:0 auto;padding:12px 18px calc(110px + env(safe-area-
 .search{width:100%;min-height:50px;border-radius:var(--cut);border:2px solid var(--line);background:#10143f;padding:8px 14px;font-size:17px}
 textarea.search{min-height:170px}
 .search::placeholder{color:var(--soft)}
-.chips{display:flex;gap:8px;overflow-x:auto;margin:0 -18px;padding:3px 18px;scrollbar-width:none}
-.chips::-webkit-scrollbar{display:none}
-.chip{flex:none;min-height:44px;padding:0 16px;border-radius:2px 14px 2px 14px;box-shadow:inset 0 0 0 2px var(--line);font-weight:700}
+.chips{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.chip{min-height:46px;padding:0 2px;border-radius:2px 14px 2px 14px;background:#10143f;box-shadow:inset 0 0 0 2px var(--tc,var(--line));font-weight:700;font-size:15px;white-space:nowrap}
 .chip[aria-pressed=true]{background:var(--metal);color:var(--ink);box-shadow:none}
+@media (max-width:359px){.chips{gap:6px}.chip{font-size:13px}}
 .char{width:100%;display:flex;align-items:center;gap:14px;text-align:left;padding:7px 0;border-bottom:1px solid #262f7d;min-height:74px}
 .scale{flex:none;width:52px;height:62px;position:relative;display:grid;place-items:center;padding-bottom:9px;font-size:25px;color:#fff;text-shadow:0 1px 3px #000,0 0 2px #000}
 .scale svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
@@ -238,6 +238,9 @@ nav button{min-height:62px;font-weight:700;font-size:15px;color:var(--soft);disp
 nav svg{width:27px;height:27px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
 nav svg .f{fill:currentColor;stroke:none}
 nav button[aria-current=page]{color:var(--gold)} nav button[aria-current=page] svg{filter:drop-shadow(0 0 6px #ff8a1c)}
+#upd{position:fixed;z-index:6;left:18px;right:18px;bottom:calc(74px + env(safe-area-inset-bottom));max-width:484px;margin:auto;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:var(--cut);background:#1d2369;box-shadow:inset 0 0 0 2px var(--gold),0 8px 24px rgba(0,0,0,.6);font-weight:700}
+#upd span{flex:1}
+#upd button{min-height:44px;padding:0 18px;border-radius:2px 14px 2px 14px;background:var(--metal);color:var(--ink);font-weight:700}
 #fire{position:fixed;inset:0;width:100%;height:100%;z-index:15;pointer-events:none}
 #toast{position:fixed;z-index:20;left:18px;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:484px;margin:auto;background:var(--teal);color:var(--ink);font-weight:700;border-radius:var(--cut);padding:13px 16px;text-align:center;opacity:0;transform:translateY(12px);transition:.2s;pointer-events:none}
 #toast.on{opacity:1;transform:none}
@@ -253,12 +256,13 @@ nav button[aria-current=page]{color:var(--gold)} nav button[aria-current=page] s
   <button data-a="tab" data-v="album"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3z"/><path class="f" d="M12 9c2 2.500 2 6 0 8.500c-2-2.500-2-6 0-8.500z"/></svg>Album</button>
   <button data-a="tab" data-v="cash"><svg viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3.500"/><path d="M4 6v6c0 2 3.500 3.500 8 3.500s8-1.500 8-3.500V6M4 12v6c0 2 3.500 3.500 8 3.500s8-1.500 8-3.500v-6"/></svg>Cash out</button>
 </div></nav>
+<div id="upd" role="status" hidden><span></span><button data-a="applyupdate">Update</button></div>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status"></div>
 
 <script>
 'use strict';
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.5.0';
 
 /* ---------- The rules. Change the numbers here. ---------- */
 const MAX_PTS = 100;   // the list has one character for each value from 1 to this
@@ -513,14 +517,15 @@ const Eye = {
     c.clearRect(0, 0, W, H); c.save(); c.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
     const z = 1.012 + breath * .012; c.translate(cx, cy); c.scale(z, z); c.translate(-cx, -cy); c.drawImage(this.bg, 0, 0, W, H);
     // the lid, with the eyeball rolling underneath it
-    const bx = cx + look[0] * 2.1, by = cy + ry * .12 + look[1] * 1.6, lift = open * ry * .5;
+    const bx = cx + look[0] * 1.5, by = cy + ry * .02 + look[1], lift = open * ry * .5;
     c.save(); this.lids(c, 1.06); c.fillStyle = '#10154e'; c.fill(); c.clip(); c.drawImage(this.lid, 0, -lift, W, H);
     g = c.createLinearGradient(0, cy - ry * 1.1, 0, cy + ry); g.addColorStop(0, 'rgba(4,5,28,.88)'); g.addColorStop(.42, 'rgba(4,5,28,.08)'); g.addColorStop(.66, 'rgba(4,5,28,.18)'); g.addColorStop(1, 'rgba(4,5,28,.9)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-    g = c.createRadialGradient(bx - R * .16, by - R * .34, R * .04, bx, by, R * .98); g.addColorStop(0, 'rgba(176,192,255,.62)'); g.addColorStop(.45, 'rgba(120,140,255,.2)'); g.addColorStop(.76, 'rgba(2,3,20,.42)'); g.addColorStop(1, 'rgba(2,3,20,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
-    for (let j = 1; j < 5; j++) { const e = this.edge(open + (1.06 - open) * j / 5); for (const [p, a] of [[e.up, ry * .2 * (1 - j / 6)], [e.lo, -ry * .1 * (1 - j / 6)]]) { this.crease(c, p, bx, a); c.strokeStyle = 'rgba(2,3,20,.6)'; c.lineWidth = 2; c.stroke(); c.save(); c.translate(0, 1.6); c.strokeStyle = 'rgba(150,168,255,.16)'; c.lineWidth = 1; c.stroke(); c.restore(); } }
+    c.save(); c.translate(cx, cy + ry * .08); c.scale(1, ry / rx * 1.22); g = c.createRadialGradient(-rx * .14, -rx * .3, rx * .05, 0, 0, rx); g.addColorStop(0, 'rgba(158,174,255,.34)'); g.addColorStop(.5, 'rgba(110,130,240,.12)'); g.addColorStop(.8, 'rgba(2,3,20,.16)'); g.addColorStop(1, 'rgba(2,3,20,.5)'); c.fillStyle = g; c.fillRect(-W, -H * 2, W * 2, H * 4); c.restore();
+    g = c.createRadialGradient(bx, by, 0, bx, by, R * .8); g.addColorStop(0, 'rgba(176,192,255,.27)'); g.addColorStop(.5, 'rgba(150,168,255,.11)'); g.addColorStop(1, 'rgba(150,168,255,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H);
+    for (let j = 1; j < 5; j++) { const e = this.edge(open + (1.06 - open) * j / 5); for (const [p, a] of [[e.up, ry * .1 * (1 - j / 6)], [e.lo, -ry * .03 * (1 - j / 6)]]) { this.crease(c, p, bx, a); c.strokeStyle = 'rgba(2,3,20,.6)'; c.lineWidth = 2; c.stroke(); c.save(); c.translate(0, 1.6); c.strokeStyle = 'rgba(150,168,255,.16)'; c.lineWidth = 1; c.stroke(); c.restore(); } }
     c.restore();
     if (shut) {
-      const e = this.edge(0); this.crease(c, e.up, bx, ry * .05); c.lineCap = 'round'; c.strokeStyle = '#02020c'; c.lineWidth = 7; c.stroke(); c.save(); c.translate(0, 4); c.strokeStyle = 'rgba(150,168,255,.3)'; c.lineWidth = 1.2; c.stroke(); c.restore();
+      const e = this.edge(0); this.crease(c, e.up, bx, ry * .012); c.lineCap = 'round'; c.strokeStyle = '#02020c'; c.lineWidth = 7; c.stroke(); c.save(); c.translate(0, 4); c.strokeStyle = 'rgba(150,168,255,.3)'; c.lineWidth = 1.2; c.stroke(); c.restore();
     } else {
       c.save(); this.lids(c, open); c.fillStyle = '#1a0509'; c.fill(); c.clip();
       const ix = cx + look[0], iy = cy + look[1] + ry * .26 * Math.max(0, 1 - open * 1.5); c.drawImage(this.iris, ix - R, iy - R, R * 2, R * 2);
@@ -552,11 +557,11 @@ const Eye = {
     const p = this.pose(t), asleep = p.o < .012, lim = this.rx * .2;
     if (t > this.nextLook) {
       this.tx = (Math.random() * 2 - 1) * lim; this.ty = (Math.random() * 2 - 1) * lim * .3;
-      if (p.dart) this.nextLook = t + 130 + Math.random() * 160;
-      else if (asleep) { this.darts = this.darts > 0 ? this.darts - 1 : 2 + Math.random() * 4 | 0; this.nextLook = t + (this.darts ? 170 + Math.random() * 300 : (this.started ? 900 : 1900) + Math.random() * 1800); }   // dreaming: quick flicks, then stillness
+      if (p.dart) this.nextLook = t + 280 + Math.random() * 260;
+      else if (asleep) { this.tx *= .7; this.ty *= .7; this.darts = this.darts > 0 ? this.darts - 1 : 1 + Math.random() * 2 | 0; this.nextLook = t + (this.darts ? 600 + Math.random() * 600 : (this.started ? 1800 : 2800) + Math.random() * 2600); }   // dreaming: a slow roll or two, then stillness
       else this.nextLook = t + 1400 + Math.random() * 2600;
     }
-    const sp = asleep ? .2 : .14; this.lx += (this.tx - this.lx) * sp; this.ly += (this.ty - this.ly) * sp;
+    const sp = asleep ? .055 : .14; this.lx += (this.tx - this.lx) * sp; this.ly += (this.ty - this.ly) * sp;
     let o = p.o; if (p.calm) {
       if (!this.settled) { this.settled = true; if (S.seen !== this.points) { S.seen = this.points; save(); } }
       if (!asleep) { o *= 1 + Math.sin(t / 1300) * .025; this.nextBlink = this.nextBlink || t + 2500; if (t > this.nextBlink) { const b = (t - this.nextBlink) / 300; o *= b < 1 ? Math.abs(Math.cos(Math.PI * b)) : 1; if (b >= 1) this.nextBlink = t + 2600 + Math.random() * 5000; } }
@@ -639,20 +644,20 @@ function vBadge(){
   ${canSave ? '' : '<p class="notice">This is a preview, so nothing is saved after you close it.</p>'}`;
 }
 function vHunt(){
-  const chip = (v, t) => `<button class="chip" data-a="filt" data-v="${v}" aria-pressed="${filt === v}">${t}</button>`;
+  const chip = (v, t, k = '') => `<button class="chip ${k}" data-a="filt" data-v="${v}" aria-pressed="${filt === v}">${t}</button>`;
   return `<div class="row"><h1 class="grow">The list</h1><button class="link" data-a="sort">${sort === 'up' ? 'Common first' : 'Rare first'}</button></div>
   <input class="search" id="q" type="search" placeholder="Search characters or series" aria-label="Search the list" value="${esc(q)}" autocomplete="off">
-  <div class="chips">${chip('all', 'All')}${chip('left', 'Still to find')}${TIERS.map(t => chip(t[0], t[0])).join('')}${chip('quirk', 'Con quirks')}</div>
+  <div class="chips" role="group" aria-label="Filter the list">${chip('all', 'All')}${chip('left', 'To find')}${chip('found', 'Found')}${chip('quirk', 'Con quirks')}${TIERS.map((t, i) => chip(t[0], t[0], 't' + i)).join('')}</div>
   <div id="rows"></div>
   <div class="stack"><div class="split"><button class="btn alt" data-a="importcsv">Import CSV</button><button class="btn alt" data-a="exportcsv">Export CSV</button></div><button class="btn alt" data-a="addchar">Add a character</button><button class="btn alt" data-a="listedit">Paste or share a whole list</button></div>`;
 }
 function drawList(){
   const t = q.trim().toLowerCase();
-  const rows = list().filter(c => (!t || (c.name + ' ' + c.from).toLowerCase().includes(t)) && (filt === 'all' || (filt === 'left' ? !got(c.key) : filt === 'quirk' ? /con quirk/i.test(c.from) : tier(c.pts) === filt)))
+  const rows = list().filter(c => (!t || (c.name + ' ' + c.from).toLowerCase().includes(t)) && (filt === 'all' || (filt === 'left' ? !got(c.key) : filt === 'found' ? !!got(c.key) : filt === 'quirk' ? /con quirk/i.test(c.from) : tier(c.pts) === filt)))
     .sort((a, b) => (sort === 'up' ? 1 : -1) * (a.pts - b.pts) || a.name.localeCompare(b.name));
   $('#rows').innerHTML = rows.length ? rows.map(c => { const f = got(c.key);
     return `<button class="char t${tierN(c.pts)} ${f ? 'got' : ''}" data-a="char" data-v="${esc(c.key)}"><span class="scale dela num">${scaleSVG(c.pts)}${f ? findPts(f) : c.pts}</span><span class="grow"><b>${esc(c.name)}</b><span class="muted small">${esc(c.from || tier(c.pts))}</span></span>${f ? '<span class="tick">Found</span>' : ''}</button>`; }).join('')
-    : '<p class="muted" style="padding:20px 0">Nobody here matches that. Try another search or filter.</p>';
+    : `<p class="muted" style="padding:20px 0">${filt === 'found' && !t ? 'Nobody yet. Your finds will show up here.' : filt === 'left' && !t ? "You've found everyone on the list!" : 'Nobody here matches that. Try another search or filter.'}</p>`;
 }
 const label = r => new Date(r.startedAt).getFullYear() + (isPractice(r) ? ' practice, ' + new Date(r.startedAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
 function vAlbum(){
@@ -776,7 +781,7 @@ savechar(v){
   delplayer(v){ S.players = S.players.filter(p => p.id !== v); done(); },
   rules: () => sheet('How it works', `<div class="stack"><p>Pick up your badge and start the hunt. Get a photo with someone on the list to score their points, from 1 for the cosplay you see everywhere to 100 for the one you never will.</p><p><b>Action pose:</b> +${RULES.actionBonus}. <b>Niche version:</b> +${RULES.nicheBonus}. You can earn both on one photo.</p><p>Each character counts once per hunt. If you spot a better version later, open the find and swap the photo or add the bonus.</p><p>Every ${RULES.pointsPerStep} points is $${RULES.dollarsPerStep} for the vendor hall or a date. Only full hundreds pay out.</p><p>The hunt ends when you cash out, or Sunday at midnight.</p><p><b>Photos:</b> a picture taken inside Hoard isn't added to your Photos app. Open it and tap Save or share photo to keep a copy there.</p></div>`),
   ribbons(){ const e = earned(S.cur); sheet('Badge ribbons', `<p class="muted">Bragging rights only, no points.</p><div>${RIBBONS.map(r => `<div class="player row"><span class="grow"><b>${esc(r[0])}</b><br><span class="muted small">${esc(r[1])}</span></span>${e.includes(r) ? '<span class="tick" style="color:var(--teal);font-weight:700">Earned</span>' : ''}</div>`).join('')}</div>`); },
-  settings: () => sheet('Settings', `<label class="stack"><span>Name on your badge</span><input class="search" id="sn" maxlength="30" value="${esc(S.name)}"></label><button class="btn" data-a="savename">Save name</button><button class="btn alt" data-a="backup">Back up scores and photos</button><label class="btn alt file">Restore a backup<input type="file" accept=".json,application/json" id="rs"></label><p class="muted small">Your photos and scores stay on this phone. Deleting Hoard from your Home Screen deletes them too, so back up first.</p><p class="muted small">Version ${APP_VERSION}. An unofficial fan project, not connected to Dragon Con or Marriott.</p>`),
+  settings: () => sheet('Settings', `<label class="stack"><span>Name on your badge</span><input class="search" id="sn" maxlength="30" value="${esc(S.name)}"></label><button class="btn" data-a="savename">Save name</button><button class="btn alt" data-a="backup">Back up scores and photos</button><label class="btn alt file">Restore a backup<input type="file" accept=".json,application/json" id="rs"></label><button class="btn alt" data-a="checkupdate">Check for updates</button><p class="muted small">Your photos and scores stay on this phone. Deleting Hoard from your Home Screen deletes them too, so back up first.</p><p class="muted small">Version ${APP_VERSION}. An unofficial fan project, not connected to Dragon Con or Marriott.</p>`),
   savename(){ S.name = $('#sn').value.trim(); done('Saved'); }, backup,
   savebk(){ const d = new Date(); shareFile(bk, `hoard-backup-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}.json`); },
   async dorestore(){ const r = restoring; if (!r) return; const s = cleanSave(r.save); try { for (const [id, d] of Object.entries(r.photos || {})) { const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(d); if (m && slug(id) === id) await putPhoto(id, new Blob([Uint8Array.from(atob(m[1]), c => c.charCodeAt(0))])); } } catch (e) { return toast("The photos didn't fit, so nothing was replaced"); } S = s; restoring = null; albumRound = 'cur'; done('Backup restored'); }
@@ -793,7 +798,36 @@ document.addEventListener('change', async e => {
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !dlg.open && tab !== 'hunt') draw(); });
 let wide = innerWidth; addEventListener('resize', () => { if (innerWidth !== wide) { wide = innerWidth; drawHide(); if (tab === 'badge') Eye.show(roundPts(S.cur), !!S.cur); } });
 drawHide(); draw(); if (document.fonts) document.fonts.load('20px Grenze').catch(() => {});
-if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+/* ---------- Updates: look for a newer version whenever the app opens or comes back to the front ---------- */
+let swReg = null;
+const newer = (a, b) => { a = a.split('.').map(Number); b = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+async function checkForUpdate(manual){
+  try {
+    if (swReg) swReg.update().catch(() => {});
+    const res = await fetch('./index.html?check=' + Date.now(), { cache: 'no-store' }); if (!res.ok) throw 0;
+    const html = (await res.text()).replace(/\r\n/g, '\n'), v = (html.match(/const APP_VERSION = '([\d.]+)'/) || [])[1], doc = html.match(/id="builtin-list">([\s\S]*?)<\/script>/);
+    if (!v) throw 0;
+    const newList = v === APP_VERSION && doc && doc[1].trim() !== $('#builtin-list').textContent.trim();   // the list was edited on GitHub
+    if (newer(v, APP_VERSION) || newList) { if (manual) close(); $('#upd span').textContent = newList ? 'A new hunt list is available' : `Update available: version ${v}`; $('#upd').hidden = false; }
+    else if (manual) toast(`You have the latest version, ${APP_VERSION}`);
+  } catch (e) { if (manual) toast("Couldn't check. Try again when you have a signal."); }
+}
+async function applyUpdate(){
+  const b = $('#upd button'); b.disabled = true; b.textContent = 'Updating';
+  try {
+    const res = await fetch('./index.html?check=' + Date.now(), { cache: 'no-store' }); if (!res.ok) throw 0; await res.text();   // make sure we can download it before clearing anything
+    // Only the app's own files are cleared, never the save or photos, and never another app's files on the same address.
+    for (const k of await caches.keys()) if (k.startsWith('hoard-')) await caches.delete(k);
+    location.reload();
+  } catch (e) { b.disabled = false; b.textContent = 'Update'; toast("Couldn't update. Try again when you have a signal."); }
+}
+A.checkupdate = () => { toast('Checking'); checkForUpdate(true); }; A.applyupdate = applyUpdate;
+if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(x => { swReg = x; }).catch(() => {});
+  setTimeout(checkForUpdate, 1500);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+}
 </script>
 </body>
 </html>
