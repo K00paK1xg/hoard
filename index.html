@@ -197,6 +197,9 @@ textarea.search{min-height:170px}
 .plus5{display:inline-block;padding:1px 6px;border-radius:2px 8px 2px 8px;background:var(--teal);color:var(--ink);font:700 14px/1.3 Barlow,sans-serif;text-shadow:none}
 .scale .plus5{position:absolute;right:-3px;bottom:-1px;box-shadow:0 0 0 2px var(--night)}
 
+.editlist{width:auto;min-height:46px;padding:0 16px 0 12px;font-size:17px;display:flex;align-items:center;gap:8px}
+.editlist svg{width:20px;height:20px;fill:none;stroke:var(--gold);stroke-width:2.2;stroke-linejoin:round}
+
 /* album */
 .album{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .shot{background:linear-gradient(180deg,#1d2369,#11143f);padding:6px 6px 11px;text-align:left;border-radius:3px 20px 3px 20px;min-width:0;box-shadow:inset 0 0 0 2px var(--tc,var(--line))}
@@ -267,7 +270,7 @@ nav button[aria-current=page]{color:var(--gold)} nav button[aria-current=page] s
 
 <script>
 'use strict';
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 
 /* ---------- The rules. Change the numbers here. ---------- */
 const MAX_PTS = 100;   // the list has one character for each value from 1 to this
@@ -653,16 +656,17 @@ function vBadge(){
 }
 function vHunt(){
   const chip = (v, t, k = '') => `<button class="chip ${k}" data-a="filt" data-v="${v}" aria-pressed="${filt === v}">${t}</button>`;
-  return `<div class="row"><h1 class="grow">The list</h1><button class="link" data-a="sort">${sort === 'up' ? 'Common first' : 'Rare first'}</button></div>
+  return `<div class="row"><h1 class="grow">The list</h1><button class="btn alt editlist" data-a="managelist"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/></svg>Edit list</button></div>
   <input class="search" id="q" type="search" placeholder="Search characters or series" aria-label="Search the list" value="${esc(q)}" autocomplete="off">
   <div class="chips" role="group" aria-label="Filter the list">${chip('all', 'All')}${chip('left', 'To find')}${chip('found', 'Found')}${chip('quirk', 'Con quirks')}${TIERS.map((t, i) => chip(t[0], t[0], 't' + i)).join('')}</div>
-  <div id="rows"></div>
-  <div class="stack"><div class="split"><button class="btn alt" data-a="importcsv">Import CSV</button><button class="btn alt" data-a="exportcsv">Export CSV</button></div><button class="btn alt" data-a="addchar">Add a character</button><button class="btn alt" data-a="listedit">Paste or share a whole list</button></div>`;
+  <div><div class="row"><span class="grow muted num" id="count" role="status"></span><button class="link" data-a="sort">${sort === 'up' ? 'Common first' : 'Rare first'}</button></div>
+  <div id="rows"></div></div>`;
 }
 function drawList(){
   const t = q.trim().toLowerCase();
   const rows = list().filter(c => (!t || (c.name + ' ' + c.from).toLowerCase().includes(t)) && (filt === 'all' || (filt === 'left' ? !got(c.key) : filt === 'found' ? !!got(c.key) : filt === 'quirk' ? /con quirk/i.test(c.from) : tier(c.pts) === filt)))
     .sort((a, b) => (sort === 'up' ? 1 : -1) * (a.pts - b.pts) || a.name.localeCompare(b.name));
+  $('#count').textContent = plural(rows.length, 'character');
   $('#rows').innerHTML = rows.length ? rows.map(c => { const f = got(c.key);
     return `<button class="char t${tierN(c.pts)} ${f ? 'got' : ''}" data-a="char" data-v="${esc(c.key)}"><span class="scale dela num">${scaleSVG(c.pts)}${f ? f.pts + bonusTag(f) : c.pts}</span><span class="grow"><b>${esc(c.name)}</b><span class="muted small">${esc(c.from || tier(c.pts))}</span></span>${f ? `<span class="tick">Found${bonus(f) ? `<span>${bonusWords(f)}</span>` : ''}</span>` : ''}</button>`; }).join('')
     : `<p class="muted" style="padding:20px 0">${filt === 'found' && !t ? 'Nobody yet. Your finds will show up here.' : filt === 'left' && !t ? "You've found everyone on the list!" : 'Nobody here matches that. Try another search or filter.'}</p>`;
@@ -769,6 +773,7 @@ savechar(v){
     if (i >= 0) { const h = holder && l.find(x => x.key === holder.key); if (h) h.pts = l[i].pts; l[i] = c; done(h ? `Swapped points with ${h.name}` : 'List updated'); } else { l.push(c); done('List updated'); }
   },
   replacechar(){ if (!pending) return; const l = editList(), i = l.findIndex(x => x.key === pending.out); if (i >= 0) l[i] = pending.c; else l.push(pending.c); pending = null; done('List updated'); },
+  managelist: () => sheet('Edit the hunt list', `${[['addchar', 'Add a character', 'Put one new character on the list'], ['importcsv', 'Import CSV', 'Replace the whole list from a spreadsheet'], ['exportcsv', 'Export CSV', "Save the list and what you've found"], ['listedit', 'Paste or share a list', 'Edit it as text, or copy it for another player']].map(x => `<button class="toggle" data-a="${x[0]}"><span><b>${x[1]}</b><span class="muted small">${x[2]}</span></span></button>`).join('')}<p class="muted small">To change one character's points during a hunt, tap someone you haven't found yet, then tap "Change this character or its points".</p>`),
   importcsv: () => importSheet(),
   exportcsv: () => { const d = new Date(); shareFile(new Blob([exportText()], { type: 'text/csv' }), `hoard-list-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}.csv`); },
   useimport(){ if (!incoming) return; S.list = incoming; incoming = null; q = ''; filt = 'all'; done(plural(S.list.length, 'character') + ' on the list'); },
@@ -789,7 +794,7 @@ savechar(v){
   delplayer(v){ S.players = S.players.filter(p => p.id !== v); done(); },
   rules: () => sheet('How it works', `<div class="stack"><p>Pick up your badge and start the hunt. Get a photo with someone on the list to score their points, from 1 for the cosplay you see everywhere to 100 for the one you never will.</p><p><b>Action pose:</b> +${RULES.actionBonus}. <b>Niche version:</b> +${RULES.nicheBonus}. You can earn both on one photo.</p><p>Each character counts once per hunt. If you spot a better version later, open the find and swap the photo or add the bonus.</p><p>Every ${RULES.pointsPerStep} points is $${RULES.dollarsPerStep} for the vendor hall or a date. Only full hundreds pay out.</p><p>The hunt ends when you cash out, or Sunday at midnight.</p><p><b>Photos:</b> a picture taken inside Hoard isn't added to your Photos app. Open it and tap Save or share photo to keep a copy there.</p></div>`),
   ribbons(){ const e = earned(S.cur); sheet('Badge ribbons', `<p class="muted">Bragging rights only, no points.</p><div>${RIBBONS.map(r => `<div class="player row"><span class="grow"><b>${esc(r[0])}</b><br><span class="muted small">${esc(r[1])}</span></span>${e.includes(r) ? '<span class="tick" style="color:var(--teal);font-weight:700">Earned</span>' : ''}</div>`).join('')}</div>`); },
-  settings: () => sheet('Settings', `<label class="stack"><span>Name on your badge</span><input class="search" id="sn" maxlength="30" value="${esc(S.name)}"></label><button class="btn" data-a="savename">Save name</button><button class="btn alt" data-a="backup">Back up scores and photos</button><label class="btn alt file">Restore a backup<input type="file" accept=".json,application/json" id="rs"></label>${waiting ? `<div class="notice stack"><b>${esc(waiting)}</b><button class="btn" data-a="applyupdate">Update</button></div>` : '<button class="btn alt" data-a="checkupdate">Check for updates</button>'}<p class="muted small">Your photos and scores stay on this phone. Deleting Hoard from your Home Screen deletes them too, so back up first.</p><p class="muted small">Version ${APP_VERSION}. An unofficial fan project, not connected to Dragon Con or Marriott.</p>`),
+  settings: () => sheet('Settings', `<label class="stack"><span>Name on your badge</span><input class="search" id="sn" maxlength="30" value="${esc(S.name)}"></label><button class="btn" data-a="savename">Save name</button><button class="btn alt" data-a="managelist">Edit the hunt list</button><button class="btn alt" data-a="backup">Back up scores and photos</button><label class="btn alt file">Restore a backup<input type="file" accept=".json,application/json" id="rs"></label>${waiting ? `<div class="notice stack"><b>${esc(waiting)}</b><button class="btn" data-a="applyupdate">Update</button></div>` : '<button class="btn alt" data-a="checkupdate">Check for updates</button>'}<p class="muted small">Your photos and scores stay on this phone. Deleting Hoard from your Home Screen deletes them too, so back up first.</p><p class="muted small">Version ${APP_VERSION}. An unofficial fan project, not connected to Dragon Con or Marriott.</p>`),
   savename(){ S.name = $('#sn').value.trim(); done('Saved'); }, backup,
   savebk(){ const d = new Date(); shareFile(bk, `hoard-backup-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}.json`); },
   async dorestore(){ const r = restoring; if (!r) return; const s = cleanSave(r.save); try { for (const [id, d] of Object.entries(r.photos || {})) { const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(d); if (m && slug(id) === id) await putPhoto(id, new Blob([Uint8Array.from(atob(m[1]), c => c.charCodeAt(0))])); } } catch (e) { return toast("The photos didn't fit, so nothing was replaced"); } S = s; restoring = null; albumRound = 'cur'; done('Backup restored'); }
