@@ -240,6 +240,8 @@ nav svg .f{fill:currentColor;stroke:none}
 nav button[aria-current=page]{color:var(--gold)} nav button[aria-current=page] svg{filter:drop-shadow(0 0 6px #ff8a1c)}
 #upd{position:fixed;z-index:6;left:18px;right:18px;bottom:calc(74px + env(safe-area-inset-bottom));max-width:484px;margin:auto;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:var(--cut);background:#1d2369;box-shadow:inset 0 0 0 2px var(--gold),0 8px 24px rgba(0,0,0,.6);font-weight:700}
 #upd span{flex:1}
+.hasupd main{padding-bottom:calc(180px + env(safe-area-inset-bottom))}
+.hasupd>#toast{bottom:calc(156px + env(safe-area-inset-bottom))}
 #upd button{min-height:44px;padding:0 18px;border-radius:2px 14px 2px 14px;background:var(--metal);color:var(--ink);font-weight:700}
 #fire{position:fixed;inset:0;width:100%;height:100%;z-index:15;pointer-events:none}
 #toast{position:fixed;z-index:20;left:18px;right:18px;bottom:calc(84px + env(safe-area-inset-bottom));max-width:484px;margin:auto;background:var(--teal);color:var(--ink);font-weight:700;border-radius:var(--cut);padding:13px 16px;text-align:center;opacity:0;transform:translateY(12px);transition:.2s;pointer-events:none}
@@ -262,7 +264,7 @@ nav button[aria-current=page]{color:var(--gold)} nav button[aria-current=page] s
 
 <script>
 'use strict';
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 
 /* ---------- The rules. Change the numbers here. ---------- */
 const MAX_PTS = 100;   // the list has one character for each value from 1 to this
@@ -781,7 +783,7 @@ savechar(v){
   delplayer(v){ S.players = S.players.filter(p => p.id !== v); done(); },
   rules: () => sheet('How it works', `<div class="stack"><p>Pick up your badge and start the hunt. Get a photo with someone on the list to score their points, from 1 for the cosplay you see everywhere to 100 for the one you never will.</p><p><b>Action pose:</b> +${RULES.actionBonus}. <b>Niche version:</b> +${RULES.nicheBonus}. You can earn both on one photo.</p><p>Each character counts once per hunt. If you spot a better version later, open the find and swap the photo or add the bonus.</p><p>Every ${RULES.pointsPerStep} points is $${RULES.dollarsPerStep} for the vendor hall or a date. Only full hundreds pay out.</p><p>The hunt ends when you cash out, or Sunday at midnight.</p><p><b>Photos:</b> a picture taken inside Hoard isn't added to your Photos app. Open it and tap Save or share photo to keep a copy there.</p></div>`),
   ribbons(){ const e = earned(S.cur); sheet('Badge ribbons', `<p class="muted">Bragging rights only, no points.</p><div>${RIBBONS.map(r => `<div class="player row"><span class="grow"><b>${esc(r[0])}</b><br><span class="muted small">${esc(r[1])}</span></span>${e.includes(r) ? '<span class="tick" style="color:var(--teal);font-weight:700">Earned</span>' : ''}</div>`).join('')}</div>`); },
-  settings: () => sheet('Settings', `<label class="stack"><span>Name on your badge</span><input class="search" id="sn" maxlength="30" value="${esc(S.name)}"></label><button class="btn" data-a="savename">Save name</button><button class="btn alt" data-a="backup">Back up scores and photos</button><label class="btn alt file">Restore a backup<input type="file" accept=".json,application/json" id="rs"></label><button class="btn alt" data-a="checkupdate">Check for updates</button><p class="muted small">Your photos and scores stay on this phone. Deleting Hoard from your Home Screen deletes them too, so back up first.</p><p class="muted small">Version ${APP_VERSION}. An unofficial fan project, not connected to Dragon Con or Marriott.</p>`),
+  settings: () => sheet('Settings', `<label class="stack"><span>Name on your badge</span><input class="search" id="sn" maxlength="30" value="${esc(S.name)}"></label><button class="btn" data-a="savename">Save name</button><button class="btn alt" data-a="backup">Back up scores and photos</button><label class="btn alt file">Restore a backup<input type="file" accept=".json,application/json" id="rs"></label>${waiting ? `<div class="notice stack"><b>${esc(waiting)}</b><button class="btn" data-a="applyupdate">Update</button></div>` : '<button class="btn alt" data-a="checkupdate">Check for updates</button>'}<p class="muted small">Your photos and scores stay on this phone. Deleting Hoard from your Home Screen deletes them too, so back up first.</p><p class="muted small">Version ${APP_VERSION}. An unofficial fan project, not connected to Dragon Con or Marriott.</p>`),
   savename(){ S.name = $('#sn').value.trim(); done('Saved'); }, backup,
   savebk(){ const d = new Date(); shareFile(bk, `hoard-backup-${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}.json`); },
   async dorestore(){ const r = restoring; if (!r) return; const s = cleanSave(r.save); try { for (const [id, d] of Object.entries(r.photos || {})) { const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(d); if (m && slug(id) === id) await putPhoto(id, new Blob([Uint8Array.from(atob(m[1]), c => c.charCodeAt(0))])); } } catch (e) { return toast("The photos didn't fit, so nothing was replaced"); } S = s; restoring = null; albumRound = 'cur'; done('Backup restored'); }
@@ -799,35 +801,47 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && !d
 let wide = innerWidth; addEventListener('resize', () => { if (innerWidth !== wide) { wide = innerWidth; drawHide(); if (tab === 'badge') Eye.show(roundPts(S.cur), !!S.cur); } });
 drawHide(); draw(); if (document.fonts) document.fonts.load('20px Grenze').catch(() => {});
 
-/* ---------- Updates: look for a newer version whenever the app opens or comes back to the front ---------- */
-let swReg = null;
+/* ---------- Updates ----------
+The phone keeps running its saved copy until the player taps Update, so the update bar can't be missed. */
+const FILES = ['index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-512.png'];
+let swReg = null, waiting = '', checking = false, lastCheck = 0, retry = 0, retryT;
 const newer = (a, b) => { a = a.split('.').map(Number); b = b.split('.').map(Number); for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] > b[i]; return false; };
+const online = f => fetch('./' + f + '?check=' + Date.now(), { cache: 'no-store' }).then(r => { if (!r.ok) throw new Error(r.status); return r; });
+function showUpdate(){ $('#upd span').textContent = waiting; $('#upd').hidden = !waiting; document.body.classList.toggle('hasupd', !!waiting); }
 async function checkForUpdate(manual){
+  if (manual !== true && (checking || Date.now() - lastCheck < 4000)) return;
+  checking = true; lastCheck = Date.now(); clearTimeout(retryT);
   try {
-    if (swReg) swReg.update().catch(() => {});
-    const res = await fetch('./index.html?check=' + Date.now(), { cache: 'no-store' }); if (!res.ok) throw 0;
-    const html = (await res.text()).replace(/\r\n/g, '\n'), v = (html.match(/const APP_VERSION = '([\d.]+)'/) || [])[1], doc = html.match(/id="builtin-list">([\s\S]*?)<\/script>/);
-    if (!v) throw 0;
+    const html = (await (await online('index.html')).text()).replace(/\r\n/g, '\n'), v = (html.match(/const APP_VERSION = '([\d.]+)'/) || [])[1], doc = html.match(/id="builtin-list">([\s\S]*?)<\/script>/);
+    if (!v) throw 0; retry = 0;
     const newList = v === APP_VERSION && doc && doc[1].trim() !== $('#builtin-list').textContent.trim();   // the list was edited on GitHub
-    if (newer(v, APP_VERSION) || newList) { if (manual) close(); $('#upd span').textContent = newList ? 'A new hunt list is available' : `Update available: version ${v}`; $('#upd').hidden = false; }
-    else if (manual) toast(`You have the latest version, ${APP_VERSION}`);
-  } catch (e) { if (manual) toast("Couldn't check. Try again when you have a signal."); }
+    waiting = newer(v, APP_VERSION) ? `Update available: version ${v}` : newList ? 'A new hunt list is available' : ''; showUpdate();
+    if (manual === true) { if (waiting) A.settings(); else toast(`You have the latest version, ${APP_VERSION}`); }
+    if (swReg) swReg.update().catch(() => {});
+  } catch (e) {
+    if (manual === true) toast("Couldn't check. Try again when you have a signal.");
+    if (retry < 4) retryT = setTimeout(() => { lastCheck = 0; checkForUpdate(); }, [3000, 8000, 20000, 60000][retry++]);   // the signal often isn't ready right as the app opens
+  }
+  checking = false;
 }
 async function applyUpdate(){
-  const b = $('#upd button'); b.disabled = true; b.textContent = 'Updating';
+  const bs = document.querySelectorAll('[data-a=applyupdate]'), label = t => bs.forEach(b => { b.disabled = t !== 'Update'; b.textContent = t; }); label('Updating');
   try {
-    const res = await fetch('./index.html?check=' + Date.now(), { cache: 'no-store' }); if (!res.ok) throw 0; await res.text();   // make sure we can download it before clearing anything
-    // Only the app's own files are cleared, never the save or photos, and never another app's files on the same address.
-    for (const k of await caches.keys()) if (k.startsWith('hoard-')) await caches.delete(k);
+    const got = await Promise.all(FILES.map(async f => [f, await online(f)]));   // download everything first, so a dropped signal can't leave half an update
+    const bodies = await Promise.all(got.map(async ([f, res]) => [f, await res.blob(), res.headers.get('content-type') || '']));
+    if ('caches' in window) { const c = await caches.open('hoard-app'); for (const [f, blob, type] of bodies) await c.put(new URL('./' + f, location.href).href, new Response(blob, { headers: { 'content-type': type } })); }
     location.reload();
-  } catch (e) { b.disabled = false; b.textContent = 'Update'; toast("Couldn't update. Try again when you have a signal."); }
+  } catch (e) { label('Update'); toast("Couldn't update. Try again when you have a signal."); }
 }
 A.checkupdate = () => { toast('Checking'); checkForUpdate(true); }; A.applyupdate = applyUpdate;
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(x => { swReg = x; }).catch(() => {});
-  setTimeout(checkForUpdate, 1500);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+  setTimeout(checkForUpdate, 600);
+  const again = () => { if (!document.hidden) { retry = 0; checkForUpdate(); } };
+  document.addEventListener('visibilitychange', again); for (const e of ['pageshow', 'focus', 'online']) addEventListener(e, again);
+  setInterval(again, 5 * 60000);
 }
+try { const was = localStorage.getItem('hoard-version'); if (was && was !== APP_VERSION) setTimeout(() => toast(`Updated to version ${APP_VERSION}`), 700); localStorage.setItem('hoard-version', APP_VERSION); } catch (e) {}
 </script>
 </body>
 </html>
