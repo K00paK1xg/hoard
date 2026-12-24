@@ -296,7 +296,7 @@ nav button[aria-current=page]{color:var(--gold)} nav button[aria-current=page] s
 
 <script>
 'use strict';
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 
 /* ---------- The rules. Change the numbers here. ---------- */
 const MAX_PTS = 100;   // the list has one character for each value from 1 to this
@@ -657,13 +657,20 @@ function flames(n, tall, wide, seed){
   return d + `C${f(R)} 40 ${f(40 + wide)} 52 26 61z`;
 }
 const CRACKS = ['M7 15l5 5-2 6 5 5', 'M39 42l-6 0-3 5', 'M45 14l-5 7 3 5-6 6', 'M13 42l6-2 3 6', 'M26 59l-1-8 4-4', 'M22 46l4-3 4 7', 'M5 26l5 4-1 6 5 3', 'M47 27l-6 5 2 5-5 4', 'M20 9l2 5-3 4', 'M33 10l-2 4 4 4', 'M19 53l3-5'];
+// The shield's outline, from 0 (smooth, Common) to 1 (sharp and notched, on fire). half gives just the shaded right side.
+const SOFT = [26, 2, 30.5, 3.7, 36, 5.4, 42.5, 6, 49, 5, 53, 28, 42, 48, 26, 60], SHARP = [26, 4, 32, 9, 38, 9, 43, 8, 48, 7, 51, 28, 42, 47, 26, 60];
+function body(b, half){
+  const q = SOFT.map((v, i) => +(v + (SHARP[i] - v) * b).toFixed(2)), m = flip(q), right = `M${q[0]} ${q[1]}L${q[2]} ${q[3]}C${q.slice(4, 10).join(' ')}C${q.slice(10, 16).join(' ')}`;
+  return right + (half ? 'z' : `C${m[12]} ${m[13]} ${m[10]} ${m[11]} ${m[8]} ${m[9]}C${m[6]} ${m[7]} ${m[4]} ${m[5]} ${m[2]} ${m[3]}z`);
+}
+const EDGE = [0, .14, .28, .42];   // how sharp the outline is for Common, Uncommon, Rare and Mythic
 // The first burning value: a gold shield catching fire, halfway in shape and color between the ones on either side of it
 function turningSVG(p){
-  const g = (k, x, ...c) => `<linearGradient id="tn${k}" x1="0" y1="0" x2="${x}" y2="1">${c.map((v, i) => `<stop offset="${i / (c.length - 1)}" stop-color="${v}"/>`).join('')}</linearGradient>`, d = 'M26 3L30 6C36 7.500 43 7 48.500 6C52 28 42 47.500 26 60C10 47.500 0 28 3.500 6C9 7 16 7.500 22 6z';
+  const g = (k, x, ...c) => `<linearGradient id="tn${k}" x1="0" y1="0" x2="${x}" y2="1">${c.map((v, i) => `<stop offset="${i / (c.length - 1)}" stop-color="${v}"/>`).join('')}</linearGradient>`, d = body(.72), burn = heat(HOT + 1);
   return `<svg viewBox="0 0 52 62" aria-hidden="true"><defs>${g('a', 0, '#c2280c', '#ff6a14', '#ffb02e')}${g('k', .2, '#ffd069', '#f5901f', '#b8330d', '#4a0808')}${g('n', 0, '#ffe08a', '#d9701a', '#5a1408')}</defs>
 <g class="fl a" style="animation-duration:1.4s"><path d="${flames(5, 13, 2, 630)}" fill="url(#tna)"/></g>${horn([4, 24, 7, 33, -4.5, 18], 'url(#tnn)', '#ffb84a')}${horn([4, 14, 15, 6.5, 0, -4], 'url(#tnn)', '#ffb84a')}
-<path d="${d}" fill="url(#tnk)" stroke="#ffa63a" stroke-width="1.6" stroke-linejoin="round"/><path d="M26 4v55C42 47 51 28 47.500 7C41 7.500 35 7 30 6z" fill="rgba(30,0,10,.2)"/>
-<path class="lava" d="${CRACKS[4]}${CRACKS[1]}${CRACKS[3]}" fill="none" stroke="#ffc04a" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
+<path d="${d}" fill="url(#tnk)" stroke="#ffa63a" stroke-width="1.6" stroke-linejoin="round"/><path d="${body(.72, 1)}" fill="rgba(30,0,10,.2)"/>
+${[[1, 1], [0, .4]].map(([k, o]) => `<g opacity="${o}"><path class="lava" d="${CRACKS[k]}" fill="none" stroke="${fade(['#b8380f', '#ff7a1c', '#ffc23c', '#fff6cc'], burn)}" stroke-width="${(1 + burn * .8).toFixed(1)}" stroke-linejoin="round" stroke-linecap="round"/></g>`).join('')}</svg>`;
 }
 function hotSVG(p){
   if (p === HOT) return turningSVG(p);
@@ -681,12 +688,17 @@ function hotSVG(p){
   for (let k = 0; k < st - 2; k++) o += `<circle class="spark" cx="${4 + (k * 17 + p * 5) % 46}" cy="6" r="${(.8 + k % 3 * .4).toFixed(1)}" fill="${glow}" style="animation-delay:-${(k * .37 % 1.6).toFixed(2)}s"/>`;
   return o + '</svg>';
 }
-// Below 90 the shields stay cool, but still grow horns, then side spikes, as the value climbs.
+// Below 90 the shields stay cool, but grow horns, then side spikes, and get sharper with each rarity.
+// The last value of one rarity and the first of the next are blends, so the color and shape turn over two steps.
 function scaleSVG(p){
-  if (p >= HOT) return hotSVG(p); const n = tierN(p), k = TIERCOL[n], u = Math.max(0, (p - 25) / 64); let o = '';
-  if (p > 50) { const v = (p - 50) / 39; o += horn([4, 24, 7, 33, 1 - v * 6, 24 - v * 5], k[1], k[0]); }
-  if (p > 25) o += horn([4, 13, 14, 6, 4 - u * 5, 3 - u * 9], k[1], k[0]);
-  return `<svg viewBox="0 0 52 62" aria-hidden="true"><defs><linearGradient id="sg${n}" x1="0" y1="0" x2=".3" y2="1"><stop offset="0" stop-color="${k[0]}"/><stop offset="1" stop-color="${k[1]}"/></linearGradient></defs>${o}<path d="M26 2C34 5 42 6 49 5C53 28 42 48 26 60C10 48-1 28 3 5C10 6 18 5 26 2z" fill="url(#sg${n})" stroke="${k[0]}" stroke-width="1.6"/><path d="M26 3v56C42 47 52 28 48 6C41 7 34 6 26 3z" fill="rgba(0,0,20,.2)"/></svg>`;
+  if (p >= HOT) return hotSVG(p);
+  const n = tierN(p), next = TIERS[n + 1], out = next && p === TIERS[n][2], into = n > 0 && p === TIERS[n][1], a = TIERCOL[into ? n - 1 : n], z = TIERCOL[out ? n + 1 : n], id = 'sg' + (out || into ? 'x' + p : n);
+  const stops = out ? [[0, a[0]], [.45, mix(a[0], a[1], .5)], [.74, mix(z[0], z[1], .45)], [1, z[0]]] : into ? [[0, a[0]], [.2, mix(a[0], a[1], .3)], [.5, z[0]], [1, z[1]]] : [[0, z[0]], [1, z[1]]];
+  const b = out ? EDGE[n] + (EDGE[n + 1] - EDGE[n]) / 3 : into ? EDGE[n] - (EDGE[n] - EDGE[n - 1]) / 3 : EDGE[n], grad = (k, list) => `<linearGradient id="${id}${k}" x1="0" y1="0" x2="${out || into ? .12 : .3}" y2="1">${list.map(s => `<stop offset="${s[0]}" stop-color="${s[1]}"/>`).join('')}</linearGradient>`;
+  const rim = out ? [[.3, a[0]], [.85, z[0]]] : into ? [[0, a[0]], [.45, z[0]]] : [[0, z[0]], [1, z[0]]], fill = out ? mix(a[1], z[1], .5) : z[1], u = Math.max(0, (p - 25) / 64), v = (p - 50) / 39; let o = '';
+  if (p >= 50) o += p === 50 ? horn([4, 25, 6, 31, .5, 25], fill, z[0]) : horn([4, 24, 7, 33, -1 - v * 4, 24 - v * 5], fill, z[0]);
+  if (p >= 25) o += p === 25 ? horn([4, 11, 11, 6, 3.5, 2.5], fill, z[0]) : horn([4, 13, 14, 6, 3 - u * 4, 1.5 - u * 7.5], fill, z[0]);
+  return `<svg viewBox="0 0 52 62" aria-hidden="true"><defs>${grad('', stops)}${grad('r', rim)}</defs>${o}<path d="${body(b)}" fill="url(#${id})" stroke="url(#${id}r)" stroke-width="1.6" stroke-linejoin="round"/><path d="${body(b, 1)}" fill="rgba(0,0,20,.2)"/></svg>`;
 }
 const heatStyle = p => p >= HOT ? `style="--h:${heat(p)};--tc:${p >= MAX_PTS ? '#7fe9ff' : p === HOT ? '#ff961e' : fade(['#c23a12', '#ff5a12', '#ffae2e'], heat(p))}"` : '';
 
